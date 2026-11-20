@@ -1,7 +1,7 @@
 <?xml version='1.1' encoding='UTF-8'?>
 <project>
   <actions />
-  <description>Configure the PIC-SURE Logging Service API key. Reads the key from logging.env and writes LOGGING_API_KEY and LOGGING_SERVICE_URL into the env file of every service that sends audit events: gateway, operations, psama, hpds, dictionary, visualization, mcp, and the frontend (httpd, key only). The PIC-SURE Pipeline runs it before restarting the stack. Run it by hand after changing logging.env, then restart the stack.</description>
+  <description>Configure the PIC-SURE Logging Service API key. Reads the key from logging.env and writes LOGGING_API_KEY and LOGGING_SERVICE_URL into the env file of every service that sends audit events: gateway, operations, psama, hpds, dictionary, visualization, mcp, ai-service, and the frontend (httpd, key only). The PIC-SURE Pipeline runs it before restarting the stack. Run it by hand after changing logging.env, then restart the stack.</description>
   <keepDependencies>false</keepDependencies>
   <properties />
   <scm class="hudson.scm.NullSCM" />
@@ -41,7 +41,7 @@ set_env_value() {
     fi
 }
 
-for SERVICE in gateway operations psama hpds dictionary visualization mcp httpd; do
+for SERVICE in gateway operations psama hpds dictionary visualization mcp ai-service httpd; do
     SERVICE_ENV="/usr/local/docker-config/$SERVICE/$SERVICE.env"
     if [ ! -f "$SERVICE_ENV" ]; then
         case "$SERVICE" in

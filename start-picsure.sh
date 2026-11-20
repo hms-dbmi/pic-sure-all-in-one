@@ -46,6 +46,12 @@ if [ -f $DOCKER_CONFIG_DIR/httpd/custom_httpd_volumes ]; then
 	export CUSTOM_HTTPD_VOLUMES=`cat $DOCKER_CONFIG_DIR/httpd/custom_httpd_volumes`
 fi
 
+# Optional: local AWS credentials for the AI service. Set AI_AWS_DIR to the HOST path of an .aws directory
+# (docker resolves it on the host, like DOCKER_CONFIG_DIR). It is mounted read-write (SSO refreshes its token
+# cache) at /home/app/.aws; put HOME=/home/app and AWS_PROFILE=<profile> in ai-service.env.
+# Leave it unset on EC2, where the instance profile is used.
+AI_AWS_VOLUME="${AI_AWS_DIR:+-v $AI_AWS_DIR:/home/app/.aws}"
+
 # Debug Ports
 echo "This script sets debug ports if you set specific variables"
 echo "Example: if you set HPDS_DEBUG_PORT=5005, it will expose 5005 on the hpds container"
@@ -233,6 +239,7 @@ elif $INCLUDE_AISERVICE; then
   docker stop pic-sure-ai-service && docker rm pic-sure-ai-service
   docker run --name=pic-sure-ai-service --restart always --network=picsure \
     --env-file $CURRENT_FS_DOCKER_CONFIG_DIR/ai-service/ai-service.env \
+    $AI_AWS_VOLUME \
     $LOGGING_ENVS \
     -d hms-dbmi/pic-sure-ai-service:LATEST \
     || exit 2

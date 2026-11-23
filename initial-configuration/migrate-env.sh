@@ -18,7 +18,10 @@ fail() {
 }
 
 is_placeholder() {
-  printf '%s' "$1" | grep -Eq '^__[A-Z_]+__$'
+  case "$1" in
+    __*__) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 real_value() {
@@ -37,7 +40,7 @@ complete_env() {
   shift
 
   [ -f "$file" ] || return 1
-  if grep -Eq '^[^#]*__[A-Z_]+__' "$file"; then
+  if awk '!/^PICSURE_INTERNAL_TOKEN=/ && /^[^#]*__[A-Z_]+__/ { found = 1 } END { exit !found }' "$file"; then
     return 1
   fi
 

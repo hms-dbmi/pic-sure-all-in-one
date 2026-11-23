@@ -58,15 +58,29 @@ if [ -f query.env ]; then
     case &quot;$INTERNAL_TOKEN&quot; in
         &quot;&quot;|__*__) ;;
         *)
-            OTHER_SETTINGS=$(grep -v &apos;^PICSURE_INTERNAL_TOKEN=&apos; &quot;$CONFIG_DIR/query.env&quot; || true)
-            {
-                [ -z &quot;$OTHER_SETTINGS&quot; ] || printf &apos;%s\n&apos; &quot;$OTHER_SETTINGS&quot;
-                printf &apos;PICSURE_INTERNAL_TOKEN=%s\n&apos; &quot;$INTERNAL_TOKEN&quot;
-            } &gt; &quot;$CONFIG_DIR/query.env&quot;
+            ENV_FILE=&quot;$CONFIG_DIR/query.env&quot;
+            if [ &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$ENV_FILE&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
+                ENV_TEMP=
+                if ! {
+                    ENV_TEMP=$(mktemp &quot;$ENV_FILE.tmp.XXXXXX&quot;) &amp;&amp;
+                    LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; &quot;$ENV_FILE&quot; &gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                    if [ -s &quot;$ENV_TEMP&quot; ] &amp;&amp; [ -n &quot;$(tail -c 1 &quot;$ENV_TEMP&quot;)&quot; ]; then
+                        echo &gt;&gt; &quot;$ENV_TEMP&quot;
+                    fi &amp;&amp;
+                    printf &apos;PICSURE_INTERNAL_TOKEN=%s\n&apos; &quot;$INTERNAL_TOKEN&quot; &gt;&gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                    chmod &quot;$(stat -c &apos;%a&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; &amp;&amp;
+                    { chown &quot;$(stat -c &apos;%u:%g&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; 2&gt;/dev/null || true; } &amp;&amp;
+                    mv -f &quot;$ENV_TEMP&quot; &quot;$ENV_FILE&quot;
+                }; then
+                    rm -f &quot;$ENV_TEMP&quot;
+                    echo &quot;ERROR: could not write PICSURE_INTERNAL_TOKEN to $ENV_FILE. The file was left unchanged.&quot;
+                    exit 2
+                fi
+            fi
             echo &quot;query.env internal token matches hpds.env.&quot;
             ;;
     esac
-    unset INTERNAL_TOKEN OTHER_SETTINGS
+    unset INTERNAL_TOKEN
     if $TRACE_WAS_ON; then
         set -x
     fi

@@ -60,12 +60,10 @@ pipeline {
                             *) printf &apos;%s&apos; &quot;$TOKEN_VALUE&quot; ;;
                         esac
                     }
-                    for ENV_FILE in &quot;$HPDS_ENV&quot; &quot;$QUERY_ENV&quot;; do
-                        if [ ! -f &quot;$ENV_FILE&quot; ]; then
-                            echo &quot;ERROR: required service environment is missing: $ENV_FILE&quot;
-                            exit 2
-                        fi
-                    done
+                    if [ ! -f &quot;$QUERY_ENV&quot; ]; then
+                        echo &quot;ERROR: required service environment is missing: $QUERY_ENV. Run &apos;Migrate PIC-SURE Environment&apos; to create it, then rerun this pipeline.&quot;
+                        exit 2
+                    fi
                     HPDS_TOKEN=$(internal_token &quot;$HPDS_ENV&quot;)
                     QUERY_TOKEN=$(internal_token &quot;$QUERY_ENV&quot;)
                     if [ -n &quot;$HPDS_TOKEN&quot; ] &amp;&amp; [ -n &quot;$QUERY_TOKEN&quot; ] &amp;&amp; [ &quot;$HPDS_TOKEN&quot; != &quot;$QUERY_TOKEN&quot; ]; then
@@ -94,18 +92,35 @@ pipeline {
                         if [ ! -f &quot;$ENV_FILE&quot; ] || [ -n &quot;$(internal_token &quot;$ENV_FILE&quot;)&quot; ]; then
                             continue
                         fi
-                        OTHER_SETTINGS=$(grep -v &apos;^PICSURE_INTERNAL_TOKEN=&apos; &quot;$ENV_FILE&quot; || true)
-                        {
-                            [ -z &quot;$OTHER_SETTINGS&quot; ] || printf &apos;%s\\n&apos; &quot;$OTHER_SETTINGS&quot;
-                            printf &apos;PICSURE_INTERNAL_TOKEN=%s\\n&apos; &quot;$INTERNAL_TOKEN&quot;
-                        } &gt; &quot;$ENV_FILE&quot;
+                        ENV_TEMP=
+                        if ! {
+                            ENV_TEMP=$(mktemp &quot;$ENV_FILE.tmp.XXXXXX&quot;) &amp;&amp;
+                            LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; &quot;$ENV_FILE&quot; &gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                            if [ -s &quot;$ENV_TEMP&quot; ] &amp;&amp; [ -n &quot;$(tail -c 1 &quot;$ENV_TEMP&quot;)&quot; ]; then
+                                echo &gt;&gt; &quot;$ENV_TEMP&quot;
+                            fi &amp;&amp;
+                            printf &apos;PICSURE_INTERNAL_TOKEN=%s\\n&apos; &quot;$INTERNAL_TOKEN&quot; &gt;&gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                            chmod &quot;$(stat -c &apos;%a&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; &amp;&amp;
+                            { chown &quot;$(stat -c &apos;%u:%g&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; 2&gt;/dev/null || true; } &amp;&amp;
+                            mv -f &quot;$ENV_TEMP&quot; &quot;$ENV_FILE&quot;
+                        }; then
+                            rm -f &quot;$ENV_TEMP&quot;
+                            echo &quot;ERROR: could not write PICSURE_INTERNAL_TOKEN to $ENV_FILE. The file was left unchanged.&quot;
+                            exit 2
+                        fi
                         echo &quot;$ENV_FILE: PICSURE_INTERNAL_TOKEN added.&quot;
                     done
-                    if [ &quot;$(internal_token &quot;$HPDS_ENV&quot;)&quot; != &quot;$INTERNAL_TOKEN&quot; ] || [ &quot;$(internal_token &quot;$QUERY_ENV&quot;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
-                        echo &quot;ERROR: PICSURE_INTERNAL_TOKEN differs between $HPDS_ENV and $QUERY_ENV. Set the same value in both, run &apos;Migrate PIC-SURE Environment&apos;, then rerun this pipeline.&quot;
-                        exit 2
+                    for ENV_FILE in &quot;$HPDS_ENV&quot; &quot;$QUERY_ENV&quot;; do
+                        if [ -f &quot;$ENV_FILE&quot; ] &amp;&amp; [ &quot;$(internal_token &quot;$ENV_FILE&quot;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
+                            echo &quot;ERROR: PICSURE_INTERNAL_TOKEN was not written correctly to $ENV_FILE. Check that no other job is changing the file, then rerun this pipeline.&quot;
+                            exit 2
+                        fi
+                    done
+                    if [ -f &quot;$HPDS_ENV&quot; ]; then
+                        echo &apos;PICSURE_INTERNAL_TOKEN is set and matches in hpds.env and query.env.&apos;
+                    else
+                        echo &apos;PICSURE_INTERNAL_TOKEN is set in query.env. No hpds.env is present.&apos;
                     fi
-                    echo &apos;PICSURE_INTERNAL_TOKEN is set and matches in hpds.env and query.env.&apos;
                 &apos;&apos;&apos;
             }
         }
@@ -177,11 +192,25 @@ pipeline {
                                         exit 2
                                         ;;
                                 esac
-                                OTHER_SETTINGS=$(grep -v &apos;^PICSURE_INTERNAL_TOKEN=&apos; &quot;$VISUALIZATION_ENV&quot; || true)
-                                {
-                                    [ -z &quot;$OTHER_SETTINGS&quot; ] || printf &apos;%s\\n&apos; &quot;$OTHER_SETTINGS&quot;
-                                    printf &apos;PICSURE_INTERNAL_TOKEN=%s\\n&apos; &quot;$INTERNAL_TOKEN&quot;
-                                } &gt; &quot;$VISUALIZATION_ENV&quot;
+                                ENV_FILE=$VISUALIZATION_ENV
+                                if [ &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$ENV_FILE&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\\r&apos;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
+                                    ENV_TEMP=
+                                    if ! {
+                                        ENV_TEMP=$(mktemp &quot;$ENV_FILE.tmp.XXXXXX&quot;) &amp;&amp;
+                                        LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; &quot;$ENV_FILE&quot; &gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                                        if [ -s &quot;$ENV_TEMP&quot; ] &amp;&amp; [ -n &quot;$(tail -c 1 &quot;$ENV_TEMP&quot;)&quot; ]; then
+                                            echo &gt;&gt; &quot;$ENV_TEMP&quot;
+                                        fi &amp;&amp;
+                                        printf &apos;PICSURE_INTERNAL_TOKEN=%s\\n&apos; &quot;$INTERNAL_TOKEN&quot; &gt;&gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                                        chmod &quot;$(stat -c &apos;%a&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; &amp;&amp;
+                                        { chown &quot;$(stat -c &apos;%u:%g&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; 2&gt;/dev/null || true; } &amp;&amp;
+                                        mv -f &quot;$ENV_TEMP&quot; &quot;$ENV_FILE&quot;
+                                    }; then
+                                        rm -f &quot;$ENV_TEMP&quot;
+                                        echo &quot;ERROR: could not write PICSURE_INTERNAL_TOKEN to $ENV_FILE. The file was left unchanged.&quot;
+                                        exit 2
+                                    fi
+                                fi
                                 echo &apos;visualization.env internal token matches query.env.&apos;
                             &apos;&apos;&apos;
                             build job: &apos;PIC-SURE Visualization Build and Deploy&apos;, parameters: [

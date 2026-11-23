@@ -31,7 +31,7 @@
     <hudson.tasks.Shell>
       <command>#!/bin/bash
 trap &apos;rm -f .env&apos; EXIT
-cp /usr/local/docker-config/dictionary/dictionary.env .env
+LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; /usr/local/docker-config/dictionary/dictionary.env &gt; .env || exit 2
 
 docker stop dictionaryetl || true
 docker rm dictionaryetl || true

@@ -342,14 +342,22 @@ failure. It does not stop WildFly or archive the legacy configuration directory.
 
 An environment that was migrated before `PICSURE_INTERNAL_TOKEN` existed does not
 need another **Migrate PIC-SURE Environment** run. The **PIC-SURE Pipeline** sets
-the token in its **Check Service Environment** stage, before anything is built. It
-reuses a token already held by the hpds, query, dictionary or visualization env
-file, generates one when none of them holds it, and writes that value to each of
-those files that lacks it. The stage stops the pipeline when `hpds/hpds.env` and
-`query/query.env` hold different tokens. The pipeline also adds a missing
-`DICTIONARY_URL` to `hpds/hpds.env`. **Migrate PIC-SURE Environment** makes the
-same changes, keeps values that are already set, and fails if two files hold
-different tokens. The two jobs can run in either order.
+the token in its **Check Service Environment** stage, before anything is built. The
+stage requires `query/query.env` and works with whichever of the hpds, dictionary
+and visualization env files exist, so a stack without `hpds/hpds.env` passes. It
+generates a token only when none of the four files holds one, and it writes the
+stack's token to each of them that lacks it. A value of the form `__...__` counts
+as not set. The stage stops the pipeline when `hpds/hpds.env` and
+`query/query.env` hold different tokens. Later steps copy the stack's token into
+`dictionary/dictionary.env` and `visualization/visualization.env`, and they replace
+a different token held in either file. The pipeline also adds a missing
+`DICTIONARY_URL` to `hpds/hpds.env`.
+
+**Migrate PIC-SURE Environment** fills the same files and adds the same
+`DICTIONARY_URL`. It keeps values that are already set and fails when any two of
+the four files hold different tokens, including a `dictionary.env` or
+`visualization.env` value that the pipeline would replace. The order of the two
+jobs matters only when two files hold different tokens.
 
 Do not run **Initial Configuration Pipeline** as an upgrade procedure for an
 existing deployment.

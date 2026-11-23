@@ -54,7 +54,7 @@ docker build -t hms-dbmi/dictionary-etl:facet -t hms-dbmi/dictionary-etl:latest 
 
 ENV_COPY=&quot;$PWD/.env&quot;
 trap &apos;rm -f &quot;$ENV_COPY&quot;&apos; EXIT
-cp /usr/local/docker-config/dictionary/dictionary.env .env
+LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; /usr/local/docker-config/dictionary/dictionary.env &gt; .env || exit 2
 
 docker stop dictionaryetl || true
 docker rm dictionaryetl || true

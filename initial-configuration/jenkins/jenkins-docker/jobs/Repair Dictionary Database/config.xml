@@ -74,8 +74,11 @@ mkdir -p /usr/local/docker-config/flyway/dictionary/sql/
 cp -f db/flyway/flyway.conf /usr/local/docker-config/flyway/dictionary/flyway.conf
 cp -f db/flyway/* /usr/local/docker-config/flyway/dictionary/sql/
 
+trap &apos;rm -f .env&apos; EXIT
+LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; &quot;$DICTIONARY_ENV&quot; &gt; .env || exit 2
+
 docker run --rm --name dictionary-flyway \
-  --env-file /usr/local/docker-config/dictionary/dictionary.env \
+  --env-file .env \
   -v $DOCKER_CONFIG_DIR/flyway/dictionary/sql/:/flyway/sql \
   -v $DOCKER_CONFIG_DIR/flyway/dictionary/flyway.conf:/flyway/conf/flyway.conf \
   --network dictionary \

@@ -340,15 +340,16 @@ WildFly deployment. For an existing Docker all-in-one installation:
 The environment migration is idempotent and is safe to rerun after a partial
 failure. It does not stop WildFly or archive the legacy configuration directory.
 
-An environment that was migrated before `PICSURE_INTERNAL_TOKEN` existed must run
-**Migrate PIC-SURE Environment** again before its next **PIC-SURE Pipeline** run.
-The job adds `DICTIONARY_URL` to `hpds/hpds.env` when it is missing and writes one
-shared `PICSURE_INTERNAL_TOKEN` to the hpds, dictionary, query and visualization
-env files. Values that are already set are kept, and the job fails if two files
-hold different tokens. Without this run the pipeline stops at its **Check Service
-Environment** stage, before anything is built, and names the env file that lacks
-the token. The pipeline adds a missing `DICTIONARY_URL` itself, but it never
-generates the token.
+An environment that was migrated before `PICSURE_INTERNAL_TOKEN` existed does not
+need another **Migrate PIC-SURE Environment** run. The **PIC-SURE Pipeline** sets
+the token in its **Check Service Environment** stage, before anything is built. It
+reuses a token already held by the hpds, query, dictionary or visualization env
+file, generates one when none of them holds it, and writes that value to each of
+those files that lacks it. The stage stops the pipeline when `hpds/hpds.env` and
+`query/query.env` hold different tokens. The pipeline also adds a missing
+`DICTIONARY_URL` to `hpds/hpds.env`. **Migrate PIC-SURE Environment** makes the
+same changes, keeps values that are already set, and fails if two files hold
+different tokens. The two jobs can run in either order.
 
 Do not run **Initial Configuration Pipeline** as an upgrade procedure for an
 existing deployment.

@@ -48,6 +48,28 @@ fi
 if [ -f query.env ]; then
     echo &quot;A new query.env was loaded.&quot;
     cp query.env &quot;$CONFIG_DIR/query.env&quot;
+    case $- in
+        *x*) TRACE_WAS_ON=true ;;
+        *) TRACE_WAS_ON=false ;;
+    esac
+    set +x
+    HPDS_ENV=&quot;/usr/local/docker-config/hpds/hpds.env&quot;
+    INTERNAL_TOKEN=$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$HPDS_ENV&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)
+    case &quot;$INTERNAL_TOKEN&quot; in
+        &quot;&quot;|__*__) ;;
+        *)
+            OTHER_SETTINGS=$(grep -v &apos;^PICSURE_INTERNAL_TOKEN=&apos; &quot;$CONFIG_DIR/query.env&quot; || true)
+            {
+                [ -z &quot;$OTHER_SETTINGS&quot; ] || printf &apos;%s\n&apos; &quot;$OTHER_SETTINGS&quot;
+                printf &apos;PICSURE_INTERNAL_TOKEN=%s\n&apos; &quot;$INTERNAL_TOKEN&quot;
+            } &gt; &quot;$CONFIG_DIR/query.env&quot;
+            echo &quot;query.env internal token matches hpds.env.&quot;
+            ;;
+    esac
+    unset INTERNAL_TOKEN OTHER_SETTINGS
+    if $TRACE_WAS_ON; then
+        set -x
+    fi
 elif [ -f &quot;$CONFIG_DIR/query.env&quot; ]; then
     echo &quot;Using existing query.env&quot;
 else

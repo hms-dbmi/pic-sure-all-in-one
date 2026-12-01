@@ -66,12 +66,14 @@ pipeline {
                     fi
                     HPDS_TOKEN=$(internal_token &quot;$HPDS_ENV&quot;)
                     QUERY_TOKEN=$(internal_token &quot;$QUERY_ENV&quot;)
+                    REGENERATE_TOKEN=false
                     if [ -n &quot;$HPDS_TOKEN&quot; ] &amp;&amp; [ -n &quot;$QUERY_TOKEN&quot; ] &amp;&amp; [ &quot;$HPDS_TOKEN&quot; != &quot;$QUERY_TOKEN&quot; ]; then
-                        echo &quot;ERROR: PICSURE_INTERNAL_TOKEN differs between $HPDS_ENV and $QUERY_ENV. Set the same value in both, run &apos;Migrate PIC-SURE Environment&apos;, then rerun this pipeline.&quot;
-                        exit 2
+                        REGENERATE_TOKEN=true
+                        INTERNAL_TOKEN=
+                    else
+                        INTERNAL_TOKEN=${HPDS_TOKEN:-$QUERY_TOKEN}
                     fi
-                    INTERNAL_TOKEN=${HPDS_TOKEN:-$QUERY_TOKEN}
-                    if [ -z &quot;$INTERNAL_TOKEN&quot; ]; then
+                    if [ -z &quot;$INTERNAL_TOKEN&quot; ] &amp;&amp; [ &quot;$REGENERATE_TOKEN&quot; = false ]; then
                         DICTIONARY_TOKEN=$(internal_token &quot;$DICTIONARY_ENV&quot;)
                         VISUALIZATION_TOKEN=$(internal_token &quot;$VISUALIZATION_ENV&quot;)
                         if [ -n &quot;$DICTIONARY_TOKEN&quot; ] &amp;&amp; [ -n &quot;$VISUALIZATION_TOKEN&quot; ] &amp;&amp; [ &quot;$DICTIONARY_TOKEN&quot; != &quot;$VISUALIZATION_TOKEN&quot; ]; then
@@ -86,10 +88,17 @@ pipeline {
                             echo &apos;ERROR: could not generate PICSURE_INTERNAL_TOKEN.&apos;
                             exit 2
                         fi
-                        echo &apos;PICSURE_INTERNAL_TOKEN was not set in any service env file. Generated one.&apos;
+                        if [ &quot;$REGENERATE_TOKEN&quot; = true ]; then
+                            echo &quot;PICSURE_INTERNAL_TOKEN differs between $HPDS_ENV and $QUERY_ENV. Generated a new one for every service env file present.&quot;
+                        else
+                            echo &apos;PICSURE_INTERNAL_TOKEN was not set in any service env file. Generated one.&apos;
+                        fi
                     fi
                     for ENV_FILE in &quot;$HPDS_ENV&quot; &quot;$QUERY_ENV&quot; &quot;$DICTIONARY_ENV&quot; &quot;$VISUALIZATION_ENV&quot;; do
-                        if [ ! -f &quot;$ENV_FILE&quot; ] || [ -n &quot;$(internal_token &quot;$ENV_FILE&quot;)&quot; ]; then
+                        if [ ! -f &quot;$ENV_FILE&quot; ]; then
+                            continue
+                        fi
+                        if [ &quot;$REGENERATE_TOKEN&quot; = false ] &amp;&amp; [ -n &quot;$(internal_token &quot;$ENV_FILE&quot;)&quot; ]; then
                             continue
                         fi
                         ENV_TEMP=
@@ -108,7 +117,11 @@ pipeline {
                             echo &quot;ERROR: could not write PICSURE_INTERNAL_TOKEN to $ENV_FILE. The file was left unchanged.&quot;
                             exit 2
                         fi
-                        echo &quot;$ENV_FILE: PICSURE_INTERNAL_TOKEN added.&quot;
+                        if [ &quot;$REGENERATE_TOKEN&quot; = true ]; then
+                            echo &quot;$ENV_FILE: PICSURE_INTERNAL_TOKEN replaced with the new one.&quot;
+                        else
+                            echo &quot;$ENV_FILE: PICSURE_INTERNAL_TOKEN added.&quot;
+                        fi
                     done
                     for ENV_FILE in &quot;$HPDS_ENV&quot; &quot;$QUERY_ENV&quot;; do
                         if [ -f &quot;$ENV_FILE&quot; ] &amp;&amp; [ &quot;$(internal_token &quot;$ENV_FILE&quot;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then

@@ -347,8 +347,9 @@ stage requires `query/query.env` and works with whichever of the hpds, dictionar
 and visualization env files exist, so a stack without `hpds/hpds.env` passes. It
 generates a token only when none of the four files holds one, and it writes the
 stack's token to each of them that lacks it. A value of the form `__...__` counts
-as not set. The stage stops the pipeline when `hpds/hpds.env` and
-`query/query.env` hold different tokens. Later steps copy the stack's token into
+as not set. When `hpds/hpds.env` and `query/query.env` hold different tokens, the
+stage generates a new token and writes it to all four files that exist, and the
+pipeline's restart then recreates every service that reads it. Later steps copy the stack's token into
 `dictionary/dictionary.env` and `visualization/visualization.env`, and they replace
 a different token held in either file. The pipeline also adds a missing
 `DICTIONARY_URL` to `hpds/hpds.env`.

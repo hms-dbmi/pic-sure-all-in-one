@@ -53,10 +53,22 @@ if [ -f query.env ]; then
         *) TRACE_WAS_ON=false ;;
     esac
     set +x
-    HPDS_ENV=&quot;/usr/local/docker-config/hpds/hpds.env&quot;
-    INTERNAL_TOKEN=$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$HPDS_ENV&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)
+    for TOKEN_ENV in /usr/local/docker-config/hpds/hpds.env /usr/local/docker-config/dictionary/dictionary.env /usr/local/docker-config/visualization/visualization.env; do
+        INTERNAL_TOKEN=$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$TOKEN_ENV&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)
+        case &quot;$INTERNAL_TOKEN&quot; in
+            &quot;&quot;|__*__) INTERNAL_TOKEN= ;;
+            *) break ;;
+        esac
+    done
     case &quot;$INTERNAL_TOKEN&quot; in
-        &quot;&quot;|__*__) ;;
+        &quot;&quot;)
+            case &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$CONFIG_DIR/query.env&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)&quot; in
+                &quot;&quot;|__*__)
+                    echo &quot;ERROR: PICSURE_INTERNAL_TOKEN is not set in $CONFIG_DIR/query.env or in any other service env file. Rerun &apos;PIC-SURE Pipeline&apos;, which sets it and runs this job. Alternatively run &apos;Migrate PIC-SURE Environment&apos;, then rerun this job.&quot;
+                    exit 2
+                    ;;
+            esac
+            ;;
         *)
             ENV_FILE=&quot;$CONFIG_DIR/query.env&quot;
             if [ &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$ENV_FILE&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
@@ -77,7 +89,7 @@ if [ -f query.env ]; then
                     exit 2
                 fi
             fi
-            echo &quot;query.env internal token matches hpds.env.&quot;
+            echo &quot;query.env internal token matches $TOKEN_ENV.&quot;
             ;;
     esac
     unset INTERNAL_TOKEN

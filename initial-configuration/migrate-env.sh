@@ -18,7 +18,10 @@ fail() {
 }
 
 is_placeholder() {
-  printf '%s' "$1" | grep -Eq '^__[A-Z_]+__$'
+  case "$1" in
+    __*__) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 real_value() {
@@ -37,7 +40,7 @@ complete_env() {
   shift
 
   [ -f "$file" ] || return 1
-  if grep -Eq '^[^#]*__[A-Z_]+__' "$file"; then
+  if awk '!/^PICSURE_INTERNAL_TOKEN=/ && /^[^#]*__[A-Z_]+__/ { found = 1 } END { exit !found }' "$file"; then
     return 1
   fi
 
@@ -502,7 +505,10 @@ migrate_hpds_dictionary_url() {
 migrate_internal_token() {
   local relative_path
   local env_file
-  local token
+  local token=""
+  local value=""
+  local holders=""
+  local mismatch=false
   local present=""
 
   for relative_path in \
@@ -520,12 +526,21 @@ migrate_internal_token() {
     return 0
   fi
 
-  token=$(shared_value PICSURE_INTERNAL_TOKEN \
-    "$DOCKER_CONFIG_DIR/hpds/hpds.env" \
-    "$DOCKER_CONFIG_DIR/dictionary/dictionary.env" \
-    "$DOCKER_CONFIG_DIR/query/query.env" \
-    "$DOCKER_CONFIG_DIR/visualization/visualization.env")
-  if [ -z "$token" ]; then
+  for relative_path in $present; do
+    value=$(real_value "$DOCKER_CONFIG_DIR/$relative_path" PICSURE_INTERNAL_TOKEN) || continue
+    holders="$holders $relative_path"
+    if [ -z "$token" ]; then
+      token=$value
+    elif [ "$value" != "$token" ]; then
+      mismatch=true
+    fi
+  done
+  value=""
+
+  if [ "$mismatch" = true ]; then
+    token=$(openssl rand -hex 32)
+    note "PICSURE_INTERNAL_TOKEN: differed among the env files that hold one:$holders; generated a new one"
+  elif [ -z "$token" ]; then
     token=$(openssl rand -hex 32)
     note "PICSURE_INTERNAL_TOKEN: generated"
   else

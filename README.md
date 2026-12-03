@@ -340,15 +340,27 @@ WildFly deployment. For an existing Docker all-in-one installation:
 The environment migration is idempotent and is safe to rerun after a partial
 failure. It does not stop WildFly or archive the legacy configuration directory.
 
-An environment that was migrated before `PICSURE_INTERNAL_TOKEN` existed must run
-**Migrate PIC-SURE Environment** again before its next **PIC-SURE Pipeline** run.
-The job adds `DICTIONARY_URL` to `hpds/hpds.env` when it is missing and writes one
-shared `PICSURE_INTERNAL_TOKEN` to the hpds, dictionary, query and visualization
-env files. Values that are already set are kept, and the job fails if two files
-hold different tokens. Without this run the pipeline stops at its **Check Service
-Environment** stage, before anything is built, and names the env file that lacks
-the token. The pipeline adds a missing `DICTIONARY_URL` itself, but it never
-generates the token.
+An environment that was migrated before `PICSURE_INTERNAL_TOKEN` existed does not
+need another **Migrate PIC-SURE Environment** run. The **PIC-SURE Pipeline** sets
+the token in its **Check Service Environment** stage, before anything is built. The
+stage requires `query/query.env` and works with whichever of the hpds, dictionary
+and visualization env files exist, so a stack without `hpds/hpds.env` passes. A
+value of the form `__...__` counts as not set. When every file that holds a token
+holds the same one, the stage writes that token to each file that lacks it and
+leaves the rest unchanged. When no file holds a token, or when any two files hold
+different tokens, the stage generates a new token and writes it to all four files
+that exist, and the pipeline's restart then recreates every service that reads it.
+Later steps copy the stack's token into `dictionary/dictionary.env` and
+`visualization/visualization.env`, which covers a `visualization.env` the build
+creates and a standalone run of the dictionary deploy job. The pipeline also adds a
+missing `DICTIONARY_URL` to `hpds/hpds.env`.
+
+**Migrate PIC-SURE Environment** fills the same files, adds the same
+`DICTIONARY_URL`, and applies the same token rule: it keeps a token that every file
+agrees on and generates a new one for all four files when none is set or when any
+two differ. The migration does not restart anything, so a token it generates or
+replaces takes effect at the next **PIC-SURE Pipeline** run, whose restart
+recreates the services.
 
 Do not run **Initial Configuration Pipeline** as an upgrade procedure for an
 existing deployment.

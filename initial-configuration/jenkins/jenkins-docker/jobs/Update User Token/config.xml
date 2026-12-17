@@ -55,19 +55,42 @@
       <injectBuildVariables>false</injectBuildVariables>
     </hudson.tasks.Maven>
     <hudson.tasks.Shell>
-      <command>
-      
-cd target
-grep '^APPLICATION_CLIENT_SECRET=' /usr/local/docker-config/psama/psama.env | cut -d '=' -f 2- &gt; secret.txt
+      <command>#!/bin/bash
+set -euo pipefail
 
-export USER_SUBJECT=`docker run --rm -i -v $MYSQL_CONFIG_DIR/.my.cnf:/root/.my.cnf --network=${MYSQL_NETWORK:-host} mysql mysql -N -e \
-"SELECT subject FROM auth.user where email='$USERNAME'; "`
+MYSQL_RUN=&quot;docker run --rm -i -v $MYSQL_CONFIG_DIR/.my.cnf:/root/.my.cnf --network=${MYSQL_NETWORK:-host} mysql mysql&quot;
+PSAMA_ENV=/usr/local/docker-config/psama/psama.env
 
-export user_token=`java -jar generateJwt.jar secret.txt sub "LONG_TERM_TOKEN|${USER_SUBJECT}" ${DAYSUNTILEXPIRATION} day | grep -v "Generating"`
+psama_setting() {
+  sed -n &quot;s/^$1=//p&quot; &quot;$PSAMA_ENV&quot; | tail -n 1 | tr -d &apos;\r&apos;
+}
 
-docker run --rm -i -v $MYSQL_CONFIG_DIR/.my.cnf:/root/.my.cnf --network=${MYSQL_NETWORK:-host} mysql mysql -e \
-"update auth.user set long_term_token='$user_token'  where email='$USERNAME';" 
+base64url() {
+  openssl base64 -A | tr &apos;+/&apos; &apos;-_&apos; | tr -d &apos;=&apos;
+}
 
+IFS=$&apos;\t&apos; read -r USER_UUID USER_SUBJECT &lt; &lt;($MYSQL_RUN -N -B -e \
+  &quot;SELECT BIN_TO_UUID(uuid), subject FROM auth.user WHERE email=&apos;$USERNAME&apos; AND subject IS NOT NULL LIMIT 1;&quot;) || true
+if [ -z &quot;${USER_SUBJECT:-}&quot; ]; then
+  echo &quot;ERROR: no user with that email has logged in yet. Log in once, then rerun this job.&quot;
+  exit 1
+fi
+
+if [ &quot;$(psama_setting APPLICATION_CLIENT_SECRET_IS_BASE_64)&quot; = true ]; then
+  SIGNING_KEY=$(psama_setting APPLICATION_CLIENT_SECRET | openssl base64 -d -A | od -An -v -tx1 | tr -d &apos; \n&apos;)
+else
+  SIGNING_KEY=$(printf &apos;%s&apos; &quot;$(psama_setting APPLICATION_CLIENT_SECRET)&quot; | od -An -v -tx1 | tr -d &apos; \n&apos;)
+fi
+
+ISSUED_AT=$(date +%s)
+CLAIMS=$(jq -cn --arg sub &quot;LONG_TERM_TOKEN|$USER_SUBJECT&quot; --arg uuid &quot;$USER_UUID&quot; --arg email &quot;$USERNAME&quot; \
+  --arg jti &quot;$(uuidgen)&quot; --argjson iat &quot;$ISSUED_AT&quot; --argjson days &quot;$DAYSUNTILEXPIRATION&quot; \
+  &apos;{sub: $sub, uuid: $uuid, email: $email, jti: $jti, iat: $iat, exp: ($iat + $days * 86400)}&apos;)
+UNSIGNED=&quot;$(printf &apos;%s&apos; &apos;{&quot;alg&quot;:&quot;HS256&quot;}&apos; | base64url).$(printf &apos;%s&apos; &quot;$CLAIMS&quot; | base64url)&quot;
+SIGNATURE=$(printf &apos;%s&apos; &quot;$UNSIGNED&quot; | openssl dgst -sha256 -mac HMAC -macopt &quot;hexkey:$SIGNING_KEY&quot; -binary | base64url)
+
+$MYSQL_RUN -e &quot;UPDATE auth.user SET long_term_token=&apos;$UNSIGNED.$SIGNATURE&apos; WHERE uuid=UUID_TO_BIN(&apos;$USER_UUID&apos;);&quot;
+echo &quot;Long-term token updated.&quot;
 </command>
     </hudson.tasks.Shell>
   </builders>

@@ -160,6 +160,7 @@ sudo ./install-dependencies-docker.sh /path/to/desired/config/dir/
 - `DOCKER_CONFIG_DIR`: `/path/to/config/dir` This is the path you passed to `install-dependencies-docker`
 - `MYSQL_CONFIG_DIR`: `/path/to/mysql/cnf/dir` This is the path you passed to `install-dependencies-docker`
 - `MYSQL_NETWORK`: `picsure` If you plan to switch to a remote database, this needs to be changed back to `host`
+- `release_control_branch`: `*/main` The branch of your release control repository that holds your `build-spec.json`.
 
 6. Run the Initial Configuration Pipeline job.
    In Jenkins, you will see 5 tabs: All, Configuration, Deployment, PIC-SURE Builds, Supporting Jobs. Click the
@@ -175,20 +176,18 @@ sudo ./install-dependencies-docker.sh /path/to/desired/config/dir/
     - `AUTH0_TENANT`: This is the first part of your Auth0 domain, for example if your domain is avillachlab.auth0.com you
       would enter avillachlab in this field.
 
-    - `EMAIL`: This is the Google account that will be the initial admin user.
+    - `ADMIN_USER_EMAIL`: This is the Google account that will be the initial admin user.
 
-    - `MIGRATION_NAME`: This is the name of the migration that will be run. If you just want the default PIC-SURE behavior use `Baseline` from the repo: https://github.com/hms-dbmi/pic-sure-migrations or fork it and add your migration. If you are a GIC Institution, use `GIC-Institution`.
+    - `PROJECT_MIGRATION_NAME`: This is the name of the migration that will be run. If you just want the default PIC-SURE behavior use `Baseline` from the repo: https://github.com/hms-dbmi/pic-sure-migrations or fork it and add your migration. If you are a GIC Institution, use `GIC-Institution`.
 
     - `RELEASE_CONTROL_REPOSITORY`: This is the repo that contains the build-spec.json file for your project. This file
       controls what code is built and deployed. If you just want the default PIC-SURE behavior use this
-      repo : https://github.com/hms-dbmi/baseline-pic-sure-release-control
+      repo : https://github.com/hms-dbmi/pic-sure-baseline-release-control
 
       All PIC-SURE Java services build from the single `hms-dbmi/pic-sure` monorepo: the build-spec's
       `PSA` entry pins one ref (branch, tag, or hash) that every service job builds from
       (`services/<name>` subdirectories). A release is one monorepo ref — the remaining separate
       entries are only for genuinely separate repos (`PSF` frontend, `PSM` migrations, `DICTIONARY_ETL`).
-
-    - `ANALYTICS_ID`: This is the Google Analytics ID for your project. If you do not have one, you can leave this blank.
 
 Note: Ensure none of these fields contain leading or trailing whitespace, the values must be exact. Once you have
 entered the information,

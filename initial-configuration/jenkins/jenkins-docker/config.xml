@@ -238,7 +238,7 @@
           </default>
           <int>7</int>
           <string>release_control_branch</string>
-          <string>*/master</string>
+          <string>*/main</string>
           <string>release_control_repo</string>
           <string>__RELEASE_CONTROL_REPO__</string>
           <string>DOCKER_CONFIG_DIR</string>

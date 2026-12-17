@@ -1,4 +1,4 @@
-FROM jenkins/jenkins:2.536-jdk21
+FROM jenkins/jenkins:2.580.3-lts-jdk21
 
 COPY plugins.yml /usr/share/jenkins/ref/plugins.yml
 COPY config.xml /var/jenkins_home/config.xml

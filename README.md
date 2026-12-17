@@ -195,7 +195,7 @@ entered the information,
 
 8. Select an initial data set or provide your own using the "Custom" option.
     - If "Custom" is selected it is assumed you are providing your own data set via a single `allConcepts.csv` file. The
-   provided `allConcepts.csv` file should be placed in the $DOCKER_CONFIG_DIR/hpds
+   provided `allConcepts.csv` file should be placed in $DOCKER_CONFIG_DIR/hpds_csv
 
 9. Click the `Build` button.
 

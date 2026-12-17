@@ -11,7 +11,17 @@
   </actions>
   <description></description>
   <keepDependencies>false</keepDependencies>
-  <properties/>
+  <properties>
+    <hudson.model.ParametersDefinitionProperty>
+      <parameterDefinitions>
+        <hudson.model.BooleanParameterDefinition>
+          <name>RESTART_STACK</name>
+          <description>Restart PIC-SURE with the new images when the build finishes.</description>
+          <defaultValue>true</defaultValue>
+        </hudson.model.BooleanParameterDefinition>
+      </parameterDefinitions>
+    </hudson.model.ParametersDefinitionProperty>
+  </properties>
   <definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition" plugin="workflow-cps@4255.vd9c37f80fd8a_">
     <script>import groovy.json.JsonSlurper;
 
@@ -267,6 +277,7 @@ pipeline {
             }
         }
         stage(&apos;Restart Stack&apos;) {
+            when { expression { return params.RESTART_STACK } }
             steps {
                 script {
                     build job: &apos;Stop PIC-SURE&apos;

@@ -13,7 +13,6 @@ docker run -d \
   -e https_proxy="$https_proxy" \
   -e no_proxy="$no_proxy" \
   -e DOCKER_CONFIG_DIR="$DOCKER_CONFIG_DIR" \
-  -v "$DOCKER_CONFIG_DIR"/jenkins_cert:/var/jenkins_cert \
   -v "$DOCKER_CONFIG_DIR"/hpds_csv/:/usr/local/docker-config/hpds_csv/ \
   -v "$DOCKER_CONFIG_DIR"/jenkins_home:/var/jenkins_home \
   -v "$DOCKER_CONFIG_DIR":/usr/local/docker-config \

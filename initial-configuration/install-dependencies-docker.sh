@@ -5,15 +5,24 @@ set -e
 #                           1) HELPER FUNCTIONS                                #
 ################################################################################
 
-# Detect a default rc file that we can safely edit and source.
+# Prints the rc file of the user's login shell: .zshrc for zsh, .bashrc for anything else.
 detect_default_rc_file() {
-  if [ -n "$ZSH_VERSION" ] && [ -f "$HOME/.zshrc" ]; then
-    echo "$HOME/.zshrc"
-  elif [ -f "$HOME/.bashrc" ]; then
-    echo "$HOME/.bashrc"
-  else
-    echo "$HOME/.bashrc"
-  fi
+  case "$SHELL" in
+    */zsh) echo "$HOME/.zshrc" ;;
+    *) echo "$HOME/.bashrc" ;;
+  esac
+}
+
+# Replaces every line in an rc file that starts with a prefix by one new line.
+# Usage: set_rc_line <rc_file> <prefix> <line>
+set_rc_line() {
+  local rc_file="$1" prefix="$2" line="$3" kept
+  touch "$rc_file"
+  kept="$(mktemp)"
+  awk -v prefix="$prefix" 'index($0, prefix) != 1' "$rc_file" > "$kept"
+  printf '%s\n' "$line" >> "$kept"
+  cat "$kept" > "$rc_file"
+  rm -f "$kept"
 }
 
 # sed_inplace: unify sed usage across macOS (BSD sed) and Linux (GNU sed).
@@ -48,26 +57,11 @@ set_docker_config_dir() {
     rc_file="$(detect_default_rc_file)"
   fi
 
-  # Check if docker_config_dir is a directory
-  if [ ! -d "$docker_config_dir" ]; then
-    echo "Creating dir $docker_config_dir and setting DOCKER_CONFIG_DIR in $rc_file"
-    mkdir -p "$docker_config_dir"
-  else
-    echo "dir $docker_config_dir already exists, removing old DOCKER_CONFIG_DIR lines in $rc_file"
-    # If the config dir exists, we still want to clean up old settings
-    grep 'DOCKER_CONFIG_DIR' "$rc_file" && sed_inplace '/DOCKER_CONFIG_DIR/d' "$rc_file"
-  fi
-
-  # Export and append to the rc file
+  mkdir -p "$docker_config_dir"
+  echo "Setting DOCKER_CONFIG_DIR and the picsure-db alias in $rc_file"
   export DOCKER_CONFIG_DIR="$docker_config_dir"
-  echo "export DOCKER_CONFIG_DIR=$docker_config_dir" >> "$rc_file"
-
-  # Also add mysql alias
-  echo "Aliasing mysql command (picsure-db) in $rc_file"
-  echo 'alias picsure-db="docker exec -ti picsure-db bash -c '\''mysql -uroot -p\$MYSQL_ROOT_PASSWORD'\''"' >> "$rc_file"
-
-  # shellcheck disable=SC1090
-  source "$rc_file"
+  set_rc_line "$rc_file" 'export DOCKER_CONFIG_DIR=' "export DOCKER_CONFIG_DIR=$docker_config_dir"
+  set_rc_line "$rc_file" 'alias picsure-db=' 'alias picsure-db="docker exec -ti picsure-db bash -c '\''mysql -uroot -p\$MYSQL_ROOT_PASSWORD'\''"'
 }
 
 # Sets MYSQL_CONFIG_DIR in the rc file.
@@ -83,19 +77,10 @@ set_mysql_config_dir() {
     rc_file="$(detect_default_rc_file)"
   fi
 
-  if [ ! -d "$mysql_config_dir" ]; then
-    echo "Creating dir $mysql_config_dir and setting MYSQL_CONFIG_DIR in $rc_file"
-    mkdir -p "$mysql_config_dir"
-  else
-    echo "dir $mysql_config_dir exists, removing old MYSQL_CONFIG_DIR lines in $rc_file"
-    grep 'MYSQL_CONFIG_DIR' "$rc_file" && sed_inplace '/MYSQL_CONFIG_DIR/d' "$rc_file"
-  fi
-
+  mkdir -p "$mysql_config_dir"
+  echo "Setting MYSQL_CONFIG_DIR in $rc_file"
   export MYSQL_CONFIG_DIR="$mysql_config_dir"
-  echo "export MYSQL_CONFIG_DIR=$mysql_config_dir" >> "$rc_file"
-
-  # shellcheck disable=SC1090
-  source "$rc_file"
+  set_rc_line "$rc_file" 'export MYSQL_CONFIG_DIR=' "export MYSQL_CONFIG_DIR=$mysql_config_dir"
 }
 
 ################################################################################
@@ -209,6 +194,11 @@ MYSQL_INIT_LOG="$(mktemp)"
 mkdir -p "$DOCKER_CONFIG_DIR/log"
 mv "$MYSQL_INIT_LOG" "$DOCKER_CONFIG_DIR/log/picsure_mysql_init.log"
 
+if [ ! -f "$DOCKER_CONFIG_DIR/httpd/cert/server.crt" ] \
+  || cmp -s config/httpd/cert/server.crt "$DOCKER_CONFIG_DIR/httpd/cert/server.crt"; then
+  ./create-self-signed-cert.sh "$DOCKER_CONFIG_DIR/httpd/cert"
+fi
+
 #-------------------------------------------------------------------------------------------------#
 #                                         Jenkins Install                                         #
 #                     Install Jenkins and configure jobs and DB connection                        #
@@ -225,6 +215,8 @@ mkdir -p "$DOCKER_CONFIG_DIR"/log/jenkins-docker-logs
 mkdir -p "$DOCKER_CONFIG_DIR"/jenkins_home
 cp -r jenkins/jenkins-docker/jobs "$DOCKER_CONFIG_DIR"/jenkins_home/
 cp -r jenkins/jenkins-docker/config.xml "$DOCKER_CONFIG_DIR"/jenkins_home/config.xml
+sed_inplace "/<string>DOCKER_CONFIG_DIR<\\/string>/{n;s|<string>.*</string>|<string>$DOCKER_CONFIG_DIR</string>|;}" "$DOCKER_CONFIG_DIR"/jenkins_home/config.xml
+sed_inplace "/<string>MYSQL_CONFIG_DIR<\\/string>/{n;s|<string>.*</string>|<string>$MYSQL_CONFIG_DIR</string>|;}" "$DOCKER_CONFIG_DIR"/jenkins_home/config.xml
 cp -r jenkins/jenkins-docker/hudson.tasks.Maven.xml "$DOCKER_CONFIG_DIR"/jenkins_home/hudson.tasks.Maven.xml
 cp -r jenkins/jenkins-docker/scriptApproval.xml "$DOCKER_CONFIG_DIR"/jenkins_home/scriptApproval.xml
 cp -r jenkins/jenkins-docker/jenkins.install.UpgradeWizard.state "$DOCKER_CONFIG_DIR"/jenkins_home/jenkins.install.UpgradeWizard.state
@@ -264,14 +256,6 @@ cd $DOCKER_CONFIG_DIR/hpds_csv/
 tar -xvzf allConcepts.csv.tgz
 
 cd $CWD
-if [ -n "$2" ]; then
-  echo "Configuring jenkins for https:"
-  # Just making a random password. This is just for the cert, not jenkins admin
-  # If the user somehow nukes this, they can just regen from the crt and key
-  password=$(tr -dc A-Za-z0-9 </dev/urandom | head -c 13 ; echo '')
-  ./convert-cert.sh $2 $3 $password
-fi
-
 echo "Installation script complete.  Staring Jenkins."
 cd ..
 ./start-jenkins.sh

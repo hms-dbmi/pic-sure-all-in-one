@@ -143,11 +143,6 @@ Choose one of the following use cases:
   one. To replace an environment on the same machine, run `stop-picsure.sh` and `docker rm -f picsure-db` first, then
   install to a new directory. The old data stays in its own directory.
 - *Legacy install.* I know what I'm doing. `sudo ./install-dependencies.sh`
-- *Jenkins on https.* This is rare:
-```shell
-sudo ./install-dependencies-docker.sh /path/to/desired/config/dir/
-./convert-cert.sh path/to/cert.key path/to/cert.crt password-for-created-key
-```
 
 5. Browse to Jenkins server
    Point your browser at your server's IP on port `8080`.
@@ -161,8 +156,9 @@ sudo ./install-dependencies-docker.sh /path/to/desired/config/dir/
   Once you have logged into Jenkins and have set up your admin account, you need to update a few Jenkins
   system variables:
 
-- `DOCKER_CONFIG_DIR`: `/path/to/config/dir` This is the path you passed to `install-dependencies-docker`
-- `MYSQL_CONFIG_DIR`: `/path/to/mysql/cnf/dir` This is the path you passed to `install-dependencies-docker`
+- `DOCKER_CONFIG_DIR`: The installer sets this to the path you passed to `install-dependencies-docker`. Check it.
+- `MYSQL_CONFIG_DIR`: The installer sets this to the `picsure-db` directory inside `DOCKER_CONFIG_DIR`, or to the second
+  path you passed to `install-dependencies-docker`. Check it.
 - `MYSQL_NETWORK`: `picsure` If you plan to switch to a remote database, this needs to be changed back to `host`
 
 6. Run the Initial Configuration Pipeline job.
@@ -430,6 +426,7 @@ keep a user in the system without giving them access to PIC-SURE, follow the "To
 - `cd pic-sure-all-in-one/initial-configuration`
 - *Fully dockerized install.* Our current happy path.
 ```shell
-./install-dependencies-docker.sh /path/to/desired/config/dir/ && source ~/.bashrc
+./install-dependencies-docker.sh /path/to/desired/config/dir/
 ```
+- Open a new terminal so it picks up the `DOCKER_CONFIG_DIR` setting the installer added to your shell profile.
 - Continue by following the [Steps to Install on a Fresh Server](#steps-to-install-on-a-fresh-server) from step 5 onwards.

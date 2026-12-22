@@ -44,7 +44,7 @@
           <name>HPDS_DATA_LOAD</name>
           <description>If &quot;Single File (CSV)&quot; is selected &quot;Load HPDS Data From CSV&quot; will be used to process the &quot;allConcepts.csv&quot;.
 If &quot;Multiple Files&quot; is selected &quot;Load HPDS Data From Multiple Files&quot; will be used to process the provided files.
-If &quot;RDBMS&quot; is selected &quot;Load HPDS Data From RDBMS&quot; will be used to load the data.</description>
+If &quot;RDBMS&quot; is selected, run &quot;Load HPDS Data From RDBMS&quot; first. This job then keeps that data and loads the dictionary from it.</description>
           <choices class="java.util.Arrays$ArrayList">
             <a class="string-array">
               <string>Single File (CSV)</string>
@@ -169,11 +169,13 @@ pipeline {
             steps {
                 script {
                     // Remove existing allConcepts.csv in target directory
-                    sh &quot;&quot;&quot;
-                        rm -rf /usr/local/docker-config/hpds_csv/allConcepts.csv
-                        rm -rf /usr/local/docker-config/hpds_input/*.csv
-                        echo &quot;Removed existing allConcepts.csv from /usr/local/docker-config/hpds_csv&quot;
-                    &quot;&quot;&quot;
+                    if (params.Dataset != &apos;Custom&apos;) {
+                        sh &quot;&quot;&quot;
+                            rm -rf /usr/local/docker-config/hpds_csv/allConcepts.csv
+                            rm -rf /usr/local/docker-config/hpds_input/*.csv
+                            echo &quot;Removed existing allConcepts.csv from /usr/local/docker-config/hpds_csv&quot;
+                        &quot;&quot;&quot;
+                    }
                     
                     if (params.Dataset == &apos;Nhanes&apos;) {
                         sh &quot;&quot;&quot;
@@ -233,6 +235,11 @@ pipeline {
                         def result = build job: &apos;Load HPDS Data From CSV&apos;
                     } else if(params.HPDS_DATA_LOAD == &quot;Multiple Files&quot; || params.Dataset == &apos;All Public Studies&apos;) {
                         def result = build job: &apos;Load HPDS Data From Multiple Files&apos;
+                    } else if (params.HPDS_DATA_LOAD == &quot;RDBMS&quot;) {
+                        if (!fileExists(&apos;/usr/local/docker-config/hpds/allObservationsStore.javabin&apos;)) {
+                            error(&apos;No HPDS data is loaded. Run &quot;Load HPDS Data From RDBMS&quot; first, then rerun this job.&apos;)
+                        }
+                        echo &apos;Keeping the HPDS data that &quot;Load HPDS Data From RDBMS&quot; loaded.&apos;
                     }
                 }
             }

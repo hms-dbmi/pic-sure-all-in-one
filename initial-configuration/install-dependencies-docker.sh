@@ -108,6 +108,7 @@ CWD=$(pwd)
 # Set Docker and MySQL config directories (may or may not be passed in)
 #  - $1 => Docker config directory
 #  - $2 => MySQL config directory
+./check-existing-install.sh "${1:-/var/local/docker-config}" "${2:-${1:-/var/local/docker-config}/picsure-db}"
 set_docker_config_dir "$1"
 set_mysql_config_dir "$2"
 
@@ -156,17 +157,14 @@ if [[ "$OSTYPE" =~ ^darwin ]]; then
     #check for brew
     if [ -z "$(command -v brew)" ]; then
       echo "Brew not detected. Please install brew and rerun this script."
-      exit
+      exit 1
     fi
     echo $1
     #check for $1 arg
     if [ -z "$1" ]; then
       echo "No arguments supplied. Please provide the path to the docker-config dir."
       echo "MacOS doesn't like the default docker-config dir Please supply a dir as an arguments."
-      exit
-    else
-      echo "Copying config to $1"
-      cp -r config/* $1
+      exit 1
     fi
 fi
 
@@ -178,14 +176,14 @@ fi
 if [ -z "$(command -v docker)" ]; then
   echo "You dont have docker installed and we cant detect a supported package manager."
   echo "Install docker and then rerun this script"
-  exit
+  exit 1
 else
   echo "Looks like docker is installed! Attempting a simple docker command: "
 fi
 
 if ! docker run --rm hello-world > /dev/null 2>&1; then
   echo "Docker hello-world failed. Exiting"
-  exit
+  exit 1
 else
   echo "Docker daemon seems happy!"
 fi
@@ -206,8 +204,10 @@ fi
 #                                           MySQL Start                                           #
 #                                 Install Mysql and configure DB                                  #
 #-------------------------------------------------------------------------------------------------#
+MYSQL_INIT_LOG="$(mktemp)"
+(set -o pipefail; ./mysql-docker/setup.sh 2>&1 | tee "$MYSQL_INIT_LOG")
 mkdir -p "$DOCKER_CONFIG_DIR/log"
-./mysql-docker/setup.sh 2>&1 | tee "$DOCKER_CONFIG_DIR/log/picsure_mysql_init.log"
+mv "$MYSQL_INIT_LOG" "$DOCKER_CONFIG_DIR/log/picsure_mysql_init.log"
 
 #-------------------------------------------------------------------------------------------------#
 #                                         Jenkins Install                                         #
@@ -231,12 +231,12 @@ cp -r jenkins/jenkins-docker/jenkins.install.UpgradeWizard.state "$DOCKER_CONFIG
 cp -r jenkins/jenkins-docker/jenkins.install.InstallUtil.lastExecVersion "$DOCKER_CONFIG_DIR"/jenkins_home/jenkins.install.InstallUtil.lastExecVersion
 mkdir -p "$DOCKER_CONFIG_DIR"/log/httpd-docker-logs/ssl_mutex
 
-export APP_ID=`uuidgen | tr '[:upper:]' '[:lower:]'`
+export APP_ID="$(cat "$DOCKER_CONFIG_DIR/APP_ID_RAW" 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')"
 export APP_ID_HEX=`echo $APP_ID | awk '{ print toupper($0) }'|sed 's/-//g'`
 sed_inplace "s/__STACK_SPECIFIC_APPLICATION_ID__/$APP_ID/g" $DOCKER_CONFIG_DIR/httpd/picsureui_settings.json
 sed_inplace "s/__STACK_SPECIFIC_APPLICATION_ID__/$APP_ID/g" $DOCKER_CONFIG_DIR/psama/psama.env
 
-export RESOURCE_ID=`uuidgen | tr '[:upper:]' '[:lower:]'`
+export RESOURCE_ID="$(cat "$DOCKER_CONFIG_DIR/RESOURCE_ID_RAW" 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')"
 export RESOURCE_ID_HEX=`echo $RESOURCE_ID | awk '{ print toupper($0) }'|sed 's/-//g'`
 sed_inplace "s/__STACK_SPECIFIC_RESOURCE_UUID__/$RESOURCE_ID/g" $DOCKER_CONFIG_DIR/httpd/picsureui_settings.json
 

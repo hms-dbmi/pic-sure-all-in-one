@@ -138,6 +138,10 @@ you exact instructions. If you're following the legacy install instructions, you
 Choose one of the following use cases:
 - *Fully dockerized install.* Our current happy path.
 `./install-dependencies-docker.sh /path/to/desired/config/dir/`
+
+  The installer stops if the directory already holds a PIC-SURE install, or if `picsure-db` is running for another
+  one. To replace an environment on the same machine, run `stop-picsure.sh` and `docker rm -f picsure-db` first, then
+  install to a new directory. The old data stays in its own directory.
 - *Legacy install.* I know what I'm doing. `sudo ./install-dependencies.sh`
 - *Jenkins on https.* This is rare:
 ```shell

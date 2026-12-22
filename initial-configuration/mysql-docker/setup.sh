@@ -16,9 +16,11 @@ generate-random() {
   cat /dev/urandom | tr -dc _A-Z-a-z-0-9 | head -c${1:-24}
 }
 
-if [ -z "$(docker ps --format '{{.Names}}' | grep picsure-db)" ]; then
+if [ -z "$(docker ps --format '{{.Names}}' | grep -x picsure-db)" ]; then
+  "$PARENT_DIR/check-existing-install.sh" "$DOCKER_CONFIG_DIR" "$MYSQL_CONFIG_DIR"
+
   echo "Cleaning up old configs"
-  rm -r "${DOCKER_CONFIG_DIR:?}"/*
+  rm -rf "${DOCKER_CONFIG_DIR:?}"/*
   cp -r config/* "$DOCKER_CONFIG_DIR"/
 
   echo "Starting mysql server"
@@ -60,7 +62,7 @@ if [ -z "$(docker ps --format '{{.Names}}' | grep picsure-db)" ]; then
 
   if [ "$HEALTH" != "healthy" ]; then
       echo "MySQL did not become healthy within $TIMEOUT seconds."
-      exit
+      exit 1
   fi
 
   echo "MYSQL_CONFIG_DIR $MYSQL_CONFIG_DIR"

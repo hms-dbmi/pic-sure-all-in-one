@@ -62,8 +62,8 @@
         </hudson.model.BooleanParameterDefinition>
         <hudson.model.BooleanParameterDefinition>
           <name>DASHBOARD</name>
-          <description>Enable the Dashboard page which allows users to search across all data in the project.</description>
-          <defaultValue>true</defaultValue>
+          <description>Enable the Dashboard page, which lists datasets that have dashboard metadata. The public datasets have none, so the page is empty with them.</description>
+          <defaultValue>false</defaultValue>
         </hudson.model.BooleanParameterDefinition>
         <hudson.model.BooleanParameterDefinition>
           <name>DIST_EXPLORER</name>

@@ -124,7 +124,7 @@ Examples:
 Note: If you are doing this on a Mac, __please read this section first__: [MacOS Steps](#macos---apple-chip---m1m2m3etc)
 
 1. Install Docker. This process can vary widely depending on your OS of choice, so we're not going to attempt to give
-you exact instructions. If you're following the legacy install instructions, you can skip this.
+you exact instructions.
 
 2. Install Git
 `sudo yum -y install git` or `sudo apt install git`, etc. 
@@ -138,7 +138,6 @@ you exact instructions. If you're following the legacy install instructions, you
 Choose one of the following use cases:
 - *Fully dockerized install.* Our current happy path.
 `./install-dependencies-docker.sh /path/to/desired/config/dir/`
-- *Legacy install.* I know what I'm doing. `sudo ./install-dependencies.sh`
 - *Jenkins on https.* This is rare:
 ```shell
 sudo ./install-dependencies-docker.sh /path/to/desired/config/dir/

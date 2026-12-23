@@ -13,5 +13,4 @@ than calling the scripts directly.
 
 The current path is the fully dockerized install, `install-dependencies-docker.sh` run from inside
 `initial-configuration/` with a config directory argument. The install finishes in Jenkins, not on
-the command line. `install-dependencies.sh` is the legacy path and the README gates it behind
-knowing what you are doing.
+the command line.

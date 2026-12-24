@@ -69,6 +69,50 @@ else
     } &gt; &quot;$CONFIG_DIR/dictionary.env&quot;
 fi
 
+case $- in
+    *x*) TRACE_WAS_ON=true ;;
+    *) TRACE_WAS_ON=false ;;
+esac
+set +x
+HPDS_ENV=&quot;/usr/local/docker-config/hpds/hpds.env&quot;
+QUERY_ENV=&quot;/usr/local/docker-config/query/query.env&quot;
+if [ -f &quot;$HPDS_ENV&quot; ]; then
+    TOKEN_ENV=$HPDS_ENV
+else
+    TOKEN_ENV=$QUERY_ENV
+fi
+INTERNAL_TOKEN=$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$TOKEN_ENV&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)
+case &quot;$INTERNAL_TOKEN&quot; in
+    &quot;&quot;|__*__)
+        echo &quot;ERROR: PICSURE_INTERNAL_TOKEN is not set in $TOKEN_ENV. Rerun &apos;PIC-SURE Pipeline&apos;, which sets it and runs this job. Alternatively run &apos;Migrate PIC-SURE Environment&apos;, then rerun this job.&quot;
+        exit 2
+        ;;
+esac
+ENV_FILE=&quot;$CONFIG_DIR/dictionary.env&quot;
+if [ &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$ENV_FILE&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
+    ENV_TEMP=
+    if ! {
+        ENV_TEMP=$(mktemp &quot;$ENV_FILE.tmp.XXXXXX&quot;) &amp;&amp;
+        LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; &quot;$ENV_FILE&quot; &gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+        if [ -s &quot;$ENV_TEMP&quot; ] &amp;&amp; [ -n &quot;$(tail -c 1 &quot;$ENV_TEMP&quot;)&quot; ]; then
+            echo &gt;&gt; &quot;$ENV_TEMP&quot;
+        fi &amp;&amp;
+        printf &apos;PICSURE_INTERNAL_TOKEN=%s\n&apos; &quot;$INTERNAL_TOKEN&quot; &gt;&gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+        chmod &quot;$(stat -c &apos;%a&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; &amp;&amp;
+        { chown &quot;$(stat -c &apos;%u:%g&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; 2&gt;/dev/null || true; } &amp;&amp;
+        mv -f &quot;$ENV_TEMP&quot; &quot;$ENV_FILE&quot;
+    }; then
+        rm -f &quot;$ENV_TEMP&quot;
+        echo &quot;ERROR: could not write PICSURE_INTERNAL_TOKEN to $ENV_FILE. The file was left unchanged.&quot;
+        exit 2
+    fi
+fi
+unset INTERNAL_TOKEN
+if $TRACE_WAS_ON; then
+    set -x
+fi
+echo &quot;dictionary.env internal token matches ${TOKEN_ENV##*/}.&quot;
+
 # Build/tag only (compose no longer builds). start-picsure.sh runs the
 # containers from these tags.
 docker build -t avillach/dictionary-api:latest &quot;$DICT_DIR&quot;
@@ -84,6 +128,33 @@ if ! docker ps -a --filter &quot;name=dictionary-db&quot; --format &apos;{{.Name
     cp &quot;$CONFIG_DIR/dictionary.env&quot; .env
     docker compose up -d --no-build dictionary-db
     rm -f .env
+
+    # The postgres entrypoint creates $POSTGRES_DB and runs schema.sql from a
+    # temporary socket-only server. If that server fails (e.g. bind-mount
+    # ownership on Docker Desktop for macOS), initdb has already written PGDATA,
+    # so the restart skips init and the database is never created. Wait for
+    # the real server (TCP; the temporary one never listens on TCP) and fail
+    # if init didn't finish. Init itself stays owned by the entrypoint.
+    POSTGRES_USER=$(sed -n &apos;s/^POSTGRES_USER=//p&apos; &quot;$CONFIG_DIR/dictionary.env&quot; | tail -n 1 | tr -d &apos;\r&apos;)
+    POSTGRES_DB=$(sed -n &apos;s/^POSTGRES_DB=//p&apos; &quot;$CONFIG_DIR/dictionary.env&quot; | tail -n 1 | tr -d &apos;\r&apos;)
+    for i in $(seq 1 60); do
+        docker exec dictionary-db pg_isready -q -h 127.0.0.1 -U &quot;$POSTGRES_USER&quot; &amp;&amp; break
+        if [ &quot;$i&quot; -eq 60 ]; then
+            echo &quot;ERROR: dictionary-db did not become ready after 120s&quot;
+            docker logs --tail 50 dictionary-db
+            exit 2
+        fi
+        sleep 2
+    done
+    if [ &quot;$(docker exec dictionary-db psql -U &quot;$POSTGRES_USER&quot; -d postgres -tAc \
+            &quot;SELECT 1 FROM pg_database WHERE datname = &apos;$POSTGRES_DB&apos;&quot;)&quot; != &quot;1&quot; ]; then
+        echo &quot;ERROR: dictionary-db first-start init did not finish: database &apos;$POSTGRES_DB&apos; was not created.&quot;
+        echo &quot;The container log below shows why. Init is skipped once the data directory exists,&quot;
+        echo &quot;so it must be reset (it holds no data yet) and this job re-run:&quot;
+        echo &quot;  docker rm -f dictionary-db &amp;&amp; rm -rf $DOCKER_CONFIG_DIR/dictionary/db/data&quot;
+        docker logs --tail 50 dictionary-db
+        exit 2
+    fi
 else
     echo &quot;dictionary-db already exists; leaving it to Stop/Start PIC-SURE.&quot;
 fi</command>

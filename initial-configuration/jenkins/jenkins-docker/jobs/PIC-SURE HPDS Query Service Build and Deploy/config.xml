@@ -48,6 +48,54 @@ fi
 if [ -f query.env ]; then
     echo &quot;A new query.env was loaded.&quot;
     cp query.env &quot;$CONFIG_DIR/query.env&quot;
+    case $- in
+        *x*) TRACE_WAS_ON=true ;;
+        *) TRACE_WAS_ON=false ;;
+    esac
+    set +x
+    for TOKEN_ENV in /usr/local/docker-config/hpds/hpds.env /usr/local/docker-config/dictionary/dictionary.env /usr/local/docker-config/visualization/visualization.env; do
+        INTERNAL_TOKEN=$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$TOKEN_ENV&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)
+        case &quot;$INTERNAL_TOKEN&quot; in
+            &quot;&quot;|__*__) INTERNAL_TOKEN= ;;
+            *) break ;;
+        esac
+    done
+    case &quot;$INTERNAL_TOKEN&quot; in
+        &quot;&quot;)
+            case &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$CONFIG_DIR/query.env&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)&quot; in
+                &quot;&quot;|__*__)
+                    echo &quot;ERROR: PICSURE_INTERNAL_TOKEN is not set in $CONFIG_DIR/query.env or in any other service env file. Rerun &apos;PIC-SURE Pipeline&apos;, which sets it and runs this job. Alternatively run &apos;Migrate PIC-SURE Environment&apos;, then rerun this job.&quot;
+                    exit 2
+                    ;;
+            esac
+            ;;
+        *)
+            ENV_FILE=&quot;$CONFIG_DIR/query.env&quot;
+            if [ &quot;$(sed -n &apos;s/^PICSURE_INTERNAL_TOKEN=//p&apos; &quot;$ENV_FILE&quot; 2&gt;/dev/null | tail -n 1 | tr -d &apos;\r&apos;)&quot; != &quot;$INTERNAL_TOKEN&quot; ]; then
+                ENV_TEMP=
+                if ! {
+                    ENV_TEMP=$(mktemp &quot;$ENV_FILE.tmp.XXXXXX&quot;) &amp;&amp;
+                    LC_ALL=C sed &apos;/^PICSURE_INTERNAL_TOKEN=/d&apos; &quot;$ENV_FILE&quot; &gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                    if [ -s &quot;$ENV_TEMP&quot; ] &amp;&amp; [ -n &quot;$(tail -c 1 &quot;$ENV_TEMP&quot;)&quot; ]; then
+                        echo &gt;&gt; &quot;$ENV_TEMP&quot;
+                    fi &amp;&amp;
+                    printf &apos;PICSURE_INTERNAL_TOKEN=%s\n&apos; &quot;$INTERNAL_TOKEN&quot; &gt;&gt; &quot;$ENV_TEMP&quot; &amp;&amp;
+                    chmod &quot;$(stat -c &apos;%a&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; &amp;&amp;
+                    { chown &quot;$(stat -c &apos;%u:%g&apos; &quot;$ENV_FILE&quot;)&quot; &quot;$ENV_TEMP&quot; 2&gt;/dev/null || true; } &amp;&amp;
+                    mv -f &quot;$ENV_TEMP&quot; &quot;$ENV_FILE&quot;
+                }; then
+                    rm -f &quot;$ENV_TEMP&quot;
+                    echo &quot;ERROR: could not write PICSURE_INTERNAL_TOKEN to $ENV_FILE. The file was left unchanged.&quot;
+                    exit 2
+                fi
+            fi
+            echo &quot;query.env internal token matches $TOKEN_ENV.&quot;
+            ;;
+    esac
+    unset INTERNAL_TOKEN
+    if $TRACE_WAS_ON; then
+        set -x
+    fi
 elif [ -f &quot;$CONFIG_DIR/query.env&quot; ]; then
     echo &quot;Using existing query.env&quot;
 else
